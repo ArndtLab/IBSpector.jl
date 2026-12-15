@@ -37,7 +37,7 @@ function Base.show(io::IO, f::FitResult)
 end
 
 """
-    pars(fit::FitResult)
+    get_para(fit::FitResult)
 
 Return the parameters of the fit.
 """

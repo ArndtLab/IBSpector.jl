@@ -11,38 +11,54 @@ using Pkg; Pkg.activate(".")
 Pkg.Registry.add(RegistrySpec(url = "https://github.com/ArndtLab/JuliaRegistry.git"))
 ```
 ```julia
-Pkg.add("IBSpector","HistogramBinnings","CSV","DataFrames","DataFramesMeta")
+Pkg.add(["IBSpector","VariantCallFormat","CodecZlib"])
 ```
 You can now load the installed packages:
 ```julia
-using IBSpector, HistogramBinnings, CSV, DataFrames, DataFramesMeta
+using IBSpector, VariantCallFormat, CodecZlib
 ```
 
 ## Preparing input data
-For example, suppose you have a `.vcf` file with called variants you want to analyze. Then, in the most basic case, you may compute distances between heterozygous SNPs as follows:
+For example, suppose you have a filtered `.vcf` file, i.e. it contains only designated callable sites. Then, distances between heterozygous SNPs are obtained counting called homozygous positions between consecutive heterozygous sites, as follows:
 ```julia
-f = "/myproject/myfavouritespecies.vcf"
-df = CSV.read(f, DataFrame, 
-    delim='\t', 
-    comment="##",
-    missingstring=[".", "NaN"],
-    normalizenames=true,
-    ntasks = 1,
-    drop = [:INFO, :ID, :FILTER],
-)
-
-# remove homozygous variants
-@chain df begin
-    @rsubset! (:SampleName[1] == '1' && :SampleName[3] == '0') || (:SampleName[1] == '0' && :SampleName[3] == '1')
+function get_seg(filtered_vcf::String)
+    reader = VCF.Reader(GzipDecompressorStream(open(filtered_vcf, "r")))
+    seg = Int[]
+    p = 0
+    chr = 0
+    segstart = 0
+    for r in reader
+        if chr != VCF.chrom(r)
+            p = 1
+            segstart = 0
+            chr = VCF.chrom(r)
+        else
+            g1, g2 = VCF.genotype(r, 1, "GT")[[1,3]]
+            if g1 != '.' && g2 != '.'
+                p += 1
+                if g1 != g2
+                    d = p - segstart
+                    @assert d > 0
+                    push!(seg, d)
+                    segstart = p
+                end
+            end
+        end
+    end
+    if p > segstart
+        push!(seg, p - segstart)
+    end
+    return seg
 end
 
-ils = df.POS[2:end] .- df.POS[1:end-1]
-@assert all(ils .> 0)
+f = "/myproject/myfavouritespecies.vcf.gz"
+
+seg = get_seg(f)
 ```
-Now we have a vector of intervals `ils`.
+Now we have a vector of IBS segments `seg`.
 
 ## Fitting and comparing demographic models
-The tool require three inputs: a vector of IBS segments lengths, a mutation rate and 
+The tool requires three inputs: a vector of IBS segments lengths, a mutation rate and 
 a recombination rate (both per bp per generation). Additionally, we need to choose
 a range of demographic models with epochs of piecewise constant effective size.
 
@@ -50,7 +66,7 @@ In the simplest use case we can just call
 ```julia
 mu = 1e-8
 rho = 1e-8
-results = demoinfer(ils, 1:8, mu, rho)
+results = demoinfer(seg, 1:8, mu, rho)
 ```
 and the 8 models will be saved in `results.fits`.
 Then we can obtain the most probable model in the set with
@@ -59,22 +75,23 @@ best = compare_models(results.fits)
 ```
 
 ### More advanced options
-First IBS spectrum is obtained as an histogram and the binning can be 
-controlled by the function `adapt_histogram` and it keyword arguments
+First, the IBS spectrum is obtained as a histogram and the binning can be 
+controlled by the function `adapt_histogram` and its keyword arguments
 ```julia
-h = adapt_histogram(ils)
+h = adapt_histogram(seg)
 mu = 1e-8
 rho = 1e-8
 ```
 Then we set up the `FitOptions` object that contains several parameters for the optimization.
 We stick with default values and only initialize with the three required inputs:
 ```julia
-fop = FitOptions(sum(ils), length(ils), mu, rho)
+fop = FitOptions(sum(seg), length(seg), mu, rho)
 ```
-And we fit 8 different model, with a number of epochs in the range 1 to 8:
+And we fit 8 different models, with a number of epochs in the range 1 to 8:
 ```julia
-results = demoinfer(h_obs, 1:8, fop)
+results = demoinfer(h, 1:8, fop)
 ```
 The fitted models can be accessed with `results.fits`.
+This second approach can be more convenient for running the inference on many genomes, as distributing histograms is much cheaper than whole IBS segments vectors.
 
 See [Diagnostics](@ref) to inspect the result and assess goodness of fit and optimization convergence.

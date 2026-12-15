@@ -7,4 +7,4 @@
 
 A module to infer the effective population size history from the IBS tracts lengths distribution of a diploid genome.
 See the docs for a demo of how to use it.
-The method is published at ...
+A manuscript explaining the method's details and applications is currently preprinted at [https://doi.org/10.1101/2023.09.20.558510](https://doi.org/10.1101/2023.09.20.558510)

@@ -150,13 +150,13 @@ function CustomEdgeVector(; lo = 1, hi = 10, nbins::Integer=200)
 end
 
 """
-    adapt_histogram(segments::AbstractVector{<:Integer}; lo::Int=1, hi::Int=50_000_000, nbins::Int=0, tailthr::Int=0)
+    adapt_histogram(segments::AbstractVector{<:Integer}; lo::Int=1, hi::Int=50_000_000, nbins::Int=200, tailthr::Int=0)
 
 Build an histogram from `segments` logbinned between `lo` and `hi`
-with `nbins` bins. `nbins` is automatically determined by default.
+with `nbins` bins.
 
-The upper limit is adapted to ensure logspacing with the requested `nbins`. The adaptive strategy is such that the
-last bin has at least `tailthr` segments.
+The upper limit is adapted to ensure logspacing with the requested `nbins`.
+The adaptive strategy is such that the last bin has at least `tailthr` segments.
 """
 function adapt_histogram(segments::AbstractVector{<:Integer}; 
     lo::Int=1, hi::Int=50_000_000, nbins::Int=200, tailthr::Int=0
